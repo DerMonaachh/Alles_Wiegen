@@ -283,11 +283,11 @@ fun PlayerWeightingScreen(viewModel: GameViewModel, uiState: GameUiState) {
                                                 showCelebrationVideo = true
                                             }
                                         },
-                                        label = { Text("Aktuell") },
+                                        label = { Text("g") },
                                         suffix = { Text("g") },
                                         isError = isError,
                                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                                        modifier = Modifier.width(110.dp),
+                                        modifier = Modifier.fillMaxWidth(),
                                         shape = RoundedCornerShape(12.dp),
                                         singleLine = true
                                     )

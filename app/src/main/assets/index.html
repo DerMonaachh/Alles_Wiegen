@@ -284,6 +284,12 @@
     </table>
   </div>
 
+  <!-- Evaluation Graph Container -->
+  <div class="section-label" id="graphLabel" style="display: none;">Punkte Verlauf</div>
+  <div class="overview-container" id="graphContainer" style="display: none; padding: 16px; background-color: var(--bg-card);">
+    <canvas id="evalChart" width="800" height="400" style="width: 100%; height: auto;"></canvas>
+  </div>
+
   <!-- Bagel Overlay -->
   <div id="bagelOverlay" style="display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: black; z-index: 9999; justify-content: center; align-items: center;">
     <video id="bagelVideo" playsinline preload="auto" style="width: 100%; height: 100%; object-fit: contain; opacity: 0; transition: opacity 0.2s;"></video>
@@ -360,6 +366,14 @@
       // Buttons rendern
       const btnContainer = document.getElementById("playerButtons");
       btnContainer.innerHTML = "";
+
+      // "Alle" Button
+      const btnAlle = document.createElement("button");
+      btnAlle.className = "player-btn" + (gewaehlteSpielerId === "ALLE" ? " active" : "");
+      btnAlle.textContent = "Alle";
+      btnAlle.onclick = () => selectPlayer("ALLE");
+      btnContainer.appendChild(btnAlle);
+
       data.spieler.forEach(s => {
         const btn = document.createElement("button");
         btn.className = "player-btn" + (String(s.id) === String(gewaehlteSpielerId) ? " active" : "");
@@ -372,7 +386,9 @@
       const meinSpieler = sortierteSpieler.find(s => String(s.id) === String(gewaehlteSpielerId));
       const personalCard = document.getElementById("personalView");
 
-      if (meinSpieler) {
+      if (gewaehlteSpielerId === "ALLE") {
+        personalCard.style.display = "none";
+      } else if (meinSpieler) {
         personalCard.style.display = "block";
         document.getElementById("pName").textContent = meinSpieler.name;
         document.getElementById("pPosition").textContent = `Platz ${meinSpieler.position}`;
@@ -380,6 +396,8 @@
         document.getElementById("pZiel").textContent = meinSpieler.persoenlichesZiel;
         document.getElementById("pAbsFehler").textContent = meinSpieler.absoluterFehler;
         document.getElementById("pLetzterFehler").textContent = meinSpieler.letzterFehler;
+      } else {
+        personalCard.style.display = "none";
       }
 
       // Gesamtübersicht Tabelle füllen
@@ -401,6 +419,206 @@
           <td class="val-red">${s.letzterFehler}</td>
         `;
         tbody.appendChild(tr);
+      });
+
+      drawChart(data);
+    }
+
+    const playerChartColors = [
+      "#2196F3", "#E91E63", "#4CAF50", "#FF9800", "#9C27B0",
+      "#00BCD4", "#FFEB3B", "#795548", "#673AB7", "#009688",
+      "#F44336", "#607D8B"
+    ];
+
+    function drawChart(data) {
+      if (!data || !data.spieler || data.spieler.length === 0) return;
+
+      const canvas = document.getElementById("evalChart");
+      const ctx = canvas.getContext("2d");
+
+      // Calculate series data
+      let seriesList = [];
+      let maxRounds = 0;
+      let maxCumulativeErr = 10;
+
+      data.spieler.forEach((player, index) => {
+        let rounds = [];
+        rounds.push({
+          roundIndex: 0,
+          errorInRound: 0,
+          cumulativeError: 0,
+          hasBagelExxer: false
+        });
+
+        let currentRoundIndex = 0;
+        let cumulativeErr = 0;
+
+        if (player.sipsErrors) {
+          player.sipsErrors.forEach(sip => {
+            if (!sip.exxer) {
+              currentRoundIndex++;
+              cumulativeErr += sip.amount;
+              rounds.push({
+                roundIndex: currentRoundIndex,
+                errorInRound: sip.amount,
+                cumulativeError: cumulativeErr,
+                hasBagelExxer: sip.amount === 0
+              });
+            } else {
+              if (rounds.length > 1) {
+                let last = rounds.pop();
+                let updatedErrInRound = last.errorInRound + sip.amount;
+                let updatedCumulative = last.cumulativeError + sip.amount;
+                rounds.push({
+                  roundIndex: last.roundIndex,
+                  errorInRound: updatedErrInRound,
+                  cumulativeError: updatedCumulative,
+                  hasBagelExxer: true
+                });
+                cumulativeErr = updatedCumulative;
+              } else {
+                currentRoundIndex++;
+                cumulativeErr += sip.amount;
+                rounds.push({
+                  roundIndex: currentRoundIndex,
+                  errorInRound: sip.amount,
+                  cumulativeError: cumulativeErr,
+                  hasBagelExxer: true
+                });
+              }
+            }
+          });
+        }
+
+        maxRounds = Math.max(maxRounds, currentRoundIndex);
+        maxCumulativeErr = Math.max(maxCumulativeErr, cumulativeErr);
+
+        seriesList.push({
+          name: player.name,
+          color: playerChartColors[index % playerChartColors.length],
+          rounds: rounds
+        });
+      });
+
+      maxRounds = Math.max(maxRounds, 1);
+
+      // Show container if we have actual rounds (more than just round 0)
+      if (maxRounds > 0) {
+        document.getElementById("graphLabel").style.display = "block";
+        document.getElementById("graphContainer").style.display = "block";
+      } else {
+        document.getElementById("graphLabel").style.display = "none";
+        document.getElementById("graphContainer").style.display = "none";
+        return;
+      }
+
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+      const paddingLeft = 60;
+      const paddingBottom = 40;
+      const paddingTop = 20;
+      const paddingRight = 100;
+
+      const chartWidth = canvas.width - paddingLeft - paddingRight;
+      const chartHeight = canvas.height - paddingTop - paddingBottom;
+
+      // Draw Grid & Labels
+      ctx.strokeStyle = "rgba(156, 163, 175, 0.3)";
+      ctx.fillStyle = "#9CA3AF";
+      ctx.font = "14px -apple-system, sans-serif";
+      ctx.textAlign = "right";
+      ctx.textBaseline = "middle";
+
+      const stepsY = 5;
+      for (let i = 0; i <= stepsY; i++) {
+        const ratio = i / stepsY;
+        const y = paddingTop + ratio * chartHeight;
+        const errVal = -Math.round(ratio * maxCumulativeErr);
+
+        ctx.beginPath();
+        ctx.moveTo(paddingLeft, y);
+        ctx.lineTo(canvas.width - paddingRight, y);
+        ctx.stroke();
+
+        ctx.fillText(errVal + "g", paddingLeft - 10, y);
+      }
+
+      ctx.textAlign = "center";
+      ctx.textBaseline = "top";
+      for (let r = 0; r <= maxRounds; r++) {
+        const xRatio = r / maxRounds;
+        const x = paddingLeft + xRatio * chartWidth;
+
+        ctx.beginPath();
+        ctx.moveTo(x, paddingTop);
+        ctx.lineTo(x, paddingTop + chartHeight);
+        ctx.stroke();
+
+        ctx.fillText("R" + r, x, paddingTop + chartHeight + 10);
+      }
+
+      // Draw Series
+      seriesList.forEach(series => {
+        if (series.rounds.length === 0) return;
+
+        ctx.strokeStyle = series.color;
+        ctx.fillStyle = series.color;
+        ctx.lineWidth = 3;
+
+        ctx.beginPath();
+        series.rounds.forEach((roundData, idx) => {
+          const xRatio = roundData.roundIndex / maxRounds;
+          const x = paddingLeft + xRatio * chartWidth;
+          const yRatio = roundData.cumulativeError / maxCumulativeErr;
+          const y = paddingTop + yRatio * chartHeight;
+
+          if (idx === 0) {
+            ctx.moveTo(x, y);
+          } else {
+            ctx.lineTo(x, y);
+          }
+        });
+        ctx.stroke();
+
+        let lastPoint = null;
+        series.rounds.forEach(roundData => {
+          const xRatio = roundData.roundIndex / maxRounds;
+          const x = paddingLeft + xRatio * chartWidth;
+          const yRatio = roundData.cumulativeError / maxCumulativeErr;
+          const y = paddingTop + yRatio * chartHeight;
+
+          lastPoint = {x, y, data: roundData};
+
+          ctx.beginPath();
+          ctx.arc(x, y, 5, 0, 2 * Math.PI);
+          ctx.fill();
+
+          ctx.beginPath();
+          ctx.fillStyle = "white";
+          ctx.arc(x, y, 2.5, 0, 2 * Math.PI);
+          ctx.fill();
+          ctx.fillStyle = series.color;
+
+          if (roundData.hasBagelExxer) {
+            ctx.beginPath();
+            ctx.strokeStyle = "#FF5722";
+            ctx.lineWidth = 2;
+            ctx.arc(x, y, 10, 0, 2 * Math.PI);
+            ctx.stroke();
+
+            ctx.font = "16px sans-serif";
+            ctx.textAlign = "center";
+            ctx.textBaseline = "bottom";
+            ctx.fillText("🥯", x, y - 12);
+          }
+        });
+
+        if (lastPoint) {
+          ctx.font = "bold 14px sans-serif";
+          ctx.textAlign = "left";
+          ctx.textBaseline = "middle";
+          ctx.fillText(series.name + " (-" + lastPoint.data.cumulativeError + "g)", lastPoint.x + 10, lastPoint.y);
+        }
       });
     }
 

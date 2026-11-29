@@ -393,6 +393,7 @@ class GameViewModel (private val repository: PlayerScoreRepository) : ViewModel(
 
     fun buildLiveGameJson(state: GameUiState = uiState.value): String {
         val spielBeendet = state.gameEnds || state.currentScreen == Screen.RANKING
+        val hideScoresNow = state.hidePlacement && !spielBeendet
 
         data class TempPlayerStats(
             val id: Int,
@@ -401,7 +402,8 @@ class GameViewModel (private val repository: PlayerScoreRepository) : ViewModel(
             val personalTarget: Int,
             val totalError: Int,
             val lastError: Int,
-            val storedPosition: Int
+            val storedPosition: Int,
+            val sipsErrors: List<com.example.alleswiegen.SipError>
         )
 
         val liveStatsList = state.players.mapIndexed { index, player ->
@@ -411,6 +413,7 @@ class GameViewModel (private val repository: PlayerScoreRepository) : ViewModel(
             val displayDrunk: Int
             val displayAbsError: Int
             val displayLastError: Int
+            val currentSipErrors = player.sipsErrors.toMutableList()
 
             if (enteredWeight != null && enteredWeight >= 0) {
                 val drunkThisRound = (player.currentWeight - enteredWeight).coerceAtLeast(0)
@@ -421,6 +424,9 @@ class GameViewModel (private val repository: PlayerScoreRepository) : ViewModel(
                 displayDrunk = player.totalDrunk + drunkThisRound
                 displayLastError = upcomingLastError
                 displayAbsError = player.totalError + errorThisRound
+                
+                // Add the pending sip error so the graph updates in real time
+                currentSipErrors.add(com.example.alleswiegen.SipError(errorThisRound, false))
             } else {
                 displayDrunk = player.totalDrunk
                 displayLastError = player.lastError
@@ -432,21 +438,25 @@ class GameViewModel (private val repository: PlayerScoreRepository) : ViewModel(
                 name = player.name,
                 totalDrunk = displayDrunk,
                 personalTarget = player.personalTarget,
-                totalError = displayAbsError,
+                totalError = if (hideScoresNow) 0 else displayAbsError,
                 lastError = displayLastError,
-                storedPosition = if (player.position > 0) player.position else (index + 1)
+                storedPosition = if (player.position > 0) player.position else (index + 1),
+                sipsErrors = if (hideScoresNow) emptyList() else currentSipErrors
             )
         }
 
         val hasAnyEnteredWeight = state.currentWeights.values.any { it.toIntOrNull() != null }
-        val sortedStats = if (hasAnyEnteredWeight) {
+        val sortedStats = if (hasAnyEnteredWeight && !hideScoresNow) {
             liveStatsList.sortedBy { it.totalError }
         } else {
             liveStatsList.sortedBy { it.storedPosition }
         }
 
         val playersJson = sortedStats.mapIndexed { rankIndex, stats ->
-            val pos = if (hasAnyEnteredWeight) (rankIndex + 1) else stats.storedPosition
+            val pos = if (hideScoresNow) 0 else if (hasAnyEnteredWeight) (rankIndex + 1) else stats.storedPosition
+            val sipsErrorsJson = stats.sipsErrors.joinToString(", ") { sip ->
+                """{"amount": ${sip.amount}, "exxer": ${sip.exxer}}"""
+            }
             """
             {
               "id": ${stats.id},
@@ -455,7 +465,8 @@ class GameViewModel (private val repository: PlayerScoreRepository) : ViewModel(
               "gesamtGetrunken": "${stats.totalDrunk} g",
               "persoenlichesZiel": "${stats.personalTarget} g",
               "absoluterFehler": "${stats.totalError} g",
-              "letzterFehler": "${stats.lastError} g"
+              "letzterFehler": "${stats.lastError} g",
+              "sipsErrors": [$sipsErrorsJson]
             }
             """.trimIndent()
         }.joinToString(separator = ",\n")
