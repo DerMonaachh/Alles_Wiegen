@@ -1041,7 +1041,7 @@ fun GeneralOptions(viewModel: GameViewModel, uiState: GameUiState, onOpenQuickSt
                     ) {
                         Text("Bagel-Ordner", style = MaterialTheme.typography.titleMedium)
                         Text(
-                            text = uiState.jingleLocation.ifEmpty { "Kein Ordner ausgewählt" },
+                            text = uiState.jingleLocation.ifEmpty { "Kein Ordner ausgewählt (Alternative Bagel Videos können hier abgelegt werden.)" },
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.primary
                         )
@@ -1056,7 +1056,7 @@ fun GeneralOptions(viewModel: GameViewModel, uiState: GameUiState, onOpenQuickSt
                     )
                     Spacer(Modifier.height(8.dp))
                     Text(
-                        text = "App-Version 1.18" ,
+                        text = "App-Version 1.19" ,
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.primary
                     )

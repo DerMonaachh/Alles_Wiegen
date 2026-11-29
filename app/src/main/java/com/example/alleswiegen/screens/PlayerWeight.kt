@@ -55,6 +55,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
@@ -199,9 +200,10 @@ fun PlayerWeightingScreen(viewModel: GameViewModel, uiState: GameUiState) {
                     }
 
                     if (lastErrorInfo.isNotBlank()) {
+                        val trinkFehlerColor=if ("-" in lastErrorInfo) MaterialTheme.colorScheme.errorContainer else MaterialTheme.colorScheme.tertiaryContainer
                         Card(
                             colors = CardDefaults.cardColors(
-                                containerColor = MaterialTheme.colorScheme.errorContainer
+                                containerColor = trinkFehlerColor
                             ),
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -343,9 +345,10 @@ fun PlayerWeightingScreen(viewModel: GameViewModel, uiState: GameUiState) {
             ErrorInfoCard()
         }
         if (lastErrorInfo.isNotBlank()) {
+            val trinkFehlerColor=if ("-" in lastErrorInfo) MaterialTheme.colorScheme.errorContainer else MaterialTheme.colorScheme.tertiaryContainer
             Card(
                 colors = CardDefaults.cardColors(
-                    containerColor = MaterialTheme.colorScheme.errorContainer
+                    containerColor = trinkFehlerColor
                 ),
                 modifier = Modifier
                     .fillMaxWidth()
@@ -501,6 +504,14 @@ fun PlayerWeightingScreen(viewModel: GameViewModel, uiState: GameUiState) {
                     dismissOnBackPress = true
                 )
             ) {
+                LaunchedEffect(Unit) {
+                    viewModel.startBagelStream(videoUri, audioUri, context)
+                }
+                DisposableEffect(Unit) {
+                    onDispose {
+                        viewModel.stopBagelStream()
+                    }
+                }
                 // Der BagelScreen füllt nun das gesamte Fenster inkl. Titelzeile aus
                 BagelScreen(videoUri = videoUri, audioUri = audioUri) {
                     showCelebrationVideo = false
@@ -539,8 +550,8 @@ fun buildLastErrorInfo(player: com.example.alleswiegen.Player, uiState: GameUiSt
     fun formatErrorDetail(errorVal: Int): String {
         val absErr = kotlin.math.abs(errorVal)
         return when {
-            errorVal > 0 -> "$absErr g zu viel getrunken"
-            errorVal < 0 -> "$absErr g zu wenig getrunken"
+            errorVal > 0 -> "$errorVal g (zu viel getrunken)"
+            errorVal < 0 -> "$errorVal g (zu wenig getrunken)"
             else -> "0 g"
         }
     }

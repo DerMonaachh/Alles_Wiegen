@@ -377,6 +377,20 @@ class GameViewModel (private val repository: PlayerScoreRepository) : ViewModel(
         }
     }
 
+    private var isBagelActive = false
+
+    fun startBagelStream(videoUri: android.net.Uri, audioUri: android.net.Uri, context: android.content.Context) {
+        isBagelActive = true
+        webServer.setBagelMedia(videoUri, audioUri, context)
+        broadcastLiveGameJson()
+    }
+
+    fun stopBagelStream() {
+        isBagelActive = false
+        webServer.clearBagelMedia()
+        broadcastLiveGameJson()
+    }
+
     fun buildLiveGameJson(state: GameUiState = uiState.value): String {
         val spielBeendet = state.gameEnds || state.currentScreen == Screen.RANKING
 
@@ -449,6 +463,7 @@ class GameViewModel (private val repository: PlayerScoreRepository) : ViewModel(
         return """
         {
           "spielBeendet": $spielBeendet,
+          "showBagel": $isBagelActive,
           "spieler": [
             $playersJson
           ]

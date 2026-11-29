@@ -261,9 +261,17 @@
     </table>
   </div>
 
+  <!-- Bagel Overlay -->
+  <div id="bagelOverlay" style="display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: black; z-index: 9999; justify-content: center; align-items: center;">
+    <video id="bagelVideo" muted playsinline preload="auto" style="width: 100%; height: 100%; object-fit: contain; opacity: 0; transition: opacity 0.2s;"></video>
+    <audio id="bagelAudio" preload="auto"></audio>
+    <div id="bagelText" style="position: absolute; font-size: 15vw; color: white; font-weight: 900; letter-spacing: 5px; text-shadow: 0px 0px 20px rgba(0,0,0,0.8); display: none;">BAGEL!</div>
+  </div>
+
   <script>
     let aktuellerStand = null;
     let gewaehlteSpielerId = localStorage.getItem("selectedPlayerId") || null;
+    let isBagelPlaying = false;
 
     // 1. WebSocket Verbindung zum Android-Master aufbauen
     function connectWebSocket() {
@@ -281,6 +289,7 @@
           const data = JSON.parse(event.data);
           aktuellerStand = data;
           renderUI(data);
+          checkBagelState(data);
         } catch (e) {
           console.error("Fehler beim Lesen der Daten:", e);
         }
@@ -350,6 +359,74 @@
         `;
         tbody.appendChild(tr);
       });
+    }
+
+    // 2b. Bagel Status checken
+    function checkBagelState(data) {
+      const overlay = document.getElementById("bagelOverlay");
+      const video = document.getElementById("bagelVideo");
+      const audio = document.getElementById("bagelAudio");
+      const text = document.getElementById("bagelText");
+
+      if (data.showBagel) {
+        if (!isBagelPlaying) {
+          isBagelPlaying = true;
+          overlay.style.display = "flex";
+
+          // Eindeutigen Zeitstempel hinzufügen, falls das Video/Audio vom Server neu bereitgestellt wird
+          // oder ein 404 gecached wurde.
+          const ts = new Date().getTime();
+          if (!video.src || video.error) {
+              video.src = "/bagel-video?t=" + ts;
+              video.load();
+          }
+          if (!audio.src || audio.error) {
+              audio.src = "/bagel-audio?t=" + ts;
+              audio.load();
+          }
+
+          video.currentTime = 0;
+          audio.currentTime = 0;
+
+          text.style.display = "block";
+          video.style.opacity = "0";
+
+          audio.play().catch(e => {
+            console.error("Audio Play Fehler", e);
+            setTimeout(() => {
+                if (isBagelPlaying && text.style.display !== "none") {
+                    text.style.display = "none";
+                    video.style.opacity = "1";
+
+                    if (video.readyState >= 2) {
+                        video.play().catch(e2 => console.error("Video Play Fehler", e2));
+                    } else {
+                        video.oncanplay = () => video.play().catch(e2 => console.error("Video Play Fehler", e2));
+                    }
+                }
+            }, 1500);
+          });
+
+          audio.onended = () => {
+            if (text.style.display !== "none") {
+                text.style.display = "none";
+                video.style.opacity = "1";
+                if (video.readyState >= 2) {
+                    video.play().catch(e => console.error("Video Play Fehler", e));
+                } else {
+                    video.oncanplay = () => video.play().catch(e => console.error("Video Play Fehler", e));
+                }
+            }
+          };
+        }
+      } else {
+        if (isBagelPlaying) {
+          isBagelPlaying = false;
+          overlay.style.display = "none";
+          video.pause();
+          audio.pause();
+        }
+      }
     }
 
     // 3. Spieler auswählen und im Browser merken

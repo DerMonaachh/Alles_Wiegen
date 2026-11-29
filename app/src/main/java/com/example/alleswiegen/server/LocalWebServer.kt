@@ -1,6 +1,7 @@
 package com.example.alleswiegen.server
 
 import android.content.Context
+import android.net.Uri
 import android.util.Base64
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -27,8 +28,23 @@ class LocalWebServer {
     var isRunning: Boolean = false
         private set
 
+    private var currentVideoUri: Uri? = null
+    private var currentAudioUri: Uri? = null
+    private var appContext: Context? = null
+
+    fun setBagelMedia(videoUri: Uri, audioUri: Uri, context: Context) {
+        currentVideoUri = videoUri
+        currentAudioUri = audioUri
+    }
+
+    fun clearBagelMedia() {
+        currentVideoUri = null
+        currentAudioUri = null
+    }
+
     fun start(context: Context, port: Int = 8080, onClientConnected: (() -> Unit)? = null) {
         if (isRunning) return
+        appContext = context.applicationContext
 
         val htmlContent = try {
             context.assets.open("index.html").bufferedReader().use { it.readText() }
@@ -98,7 +114,7 @@ class LocalWebServer {
             } else {
                 // Serve HTTP GET index.html or 404
                 val outputStream = socket.getOutputStream()
-                if (requestLine.startsWith("GET / ") || requestLine.startsWith("GET /index.html")) {
+                if (requestLine.startsWith("GET / ") || requestLine.startsWith("GET /index.html") || requestLine == "GET /") {
                     val bytes = htmlContent.toByteArray(Charsets.UTF_8)
                     val response = "HTTP/1.1 200 OK\r\n" +
                             "Content-Type: text/html; charset=utf-8\r\n" +
@@ -107,6 +123,10 @@ class LocalWebServer {
                     outputStream.write(response.toByteArray(Charsets.UTF_8))
                     outputStream.write(bytes)
                     outputStream.flush()
+                } else if (requestLine.startsWith("GET /bagel-video") && currentVideoUri != null) {
+                    serveMedia(outputStream, currentVideoUri!!, headers, "video/mp4")
+                } else if (requestLine.startsWith("GET /bagel-audio") && currentAudioUri != null) {
+                    serveMedia(outputStream, currentAudioUri!!, headers, "audio/mpeg")
                 } else {
                     val notFound = "HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
                     outputStream.write(notFound.toByteArray(Charsets.UTF_8))
@@ -117,6 +137,75 @@ class LocalWebServer {
         } catch (e: Exception) {
             activeClients.remove(socket)
             try { socket.close() } catch (_: Exception) {}
+        }
+    }
+
+    private fun serveMedia(outputStream: OutputStream, uri: Uri, headers: Map<String, String>, fallbackMimeType: String) {
+        val context = appContext ?: return
+        var fd: android.content.res.AssetFileDescriptor? = null
+        var inputStream: java.io.InputStream? = null
+        try {
+            fd = context.contentResolver.openAssetFileDescriptor(uri, "r") ?: return
+            val length = if (fd.declaredLength > 0) fd.declaredLength else fd.length
+            
+            val mimeType = context.contentResolver.getType(uri) ?: fallbackMimeType
+            
+            val rangeHeader = headers["range"]
+            if (rangeHeader != null && rangeHeader.startsWith("bytes=") && length > 0) {
+                val rangeStr = rangeHeader.substring(6)
+                val parts = rangeStr.split("-")
+                val start = parts[0].toLongOrNull() ?: 0L
+                val end = if (parts.size > 1 && parts[1].isNotEmpty()) parts[1].toLongOrNull() ?: (length - 1) else (length - 1)
+                
+                val contentLength = end - start + 1
+                val header = "HTTP/1.1 206 Partial Content\r\n" +
+                        "Content-Type: $mimeType\r\n" +
+                        "Content-Length: $contentLength\r\n" +
+                        "Content-Range: bytes $start-$end/$length\r\n" +
+                        "Accept-Ranges: bytes\r\n" +
+                        "Connection: close\r\n\r\n"
+                outputStream.write(header.toByteArray(Charsets.UTF_8))
+                
+                inputStream = fd.createInputStream()
+                var skipped = 0L
+                val skipBuffer = ByteArray(65536)
+                while (skipped < start) {
+                    val toSkip = minOf(start - skipped, skipBuffer.size.toLong()).toInt()
+                    val bytesRead = inputStream.read(skipBuffer, 0, toSkip)
+                    if (bytesRead == -1) break
+                    skipped += bytesRead
+                }
+                
+                val buffer = ByteArray(65536)
+                var bytesRemaining = contentLength
+                while (bytesRemaining > 0) {
+                    val toRead = minOf(buffer.size.toLong(), bytesRemaining).toInt()
+                    val bytesRead = inputStream.read(buffer, 0, toRead)
+                    if (bytesRead == -1) break
+                    outputStream.write(buffer, 0, bytesRead)
+                    bytesRemaining -= bytesRead
+                }
+            } else {
+                val header = "HTTP/1.1 200 OK\r\n" +
+                        (if (length > 0) "Content-Length: $length\r\n" else "") +
+                        "Content-Type: $mimeType\r\n" +
+                        "Accept-Ranges: bytes\r\n" +
+                        "Connection: close\r\n\r\n"
+                outputStream.write(header.toByteArray(Charsets.UTF_8))
+                
+                inputStream = fd.createInputStream()
+                val buffer = ByteArray(65536)
+                var bytesRead: Int
+                while (inputStream.read(buffer).also { bytesRead = it } != -1) {
+                    outputStream.write(buffer, 0, bytesRead)
+                }
+            }
+            outputStream.flush()
+        } catch (e: Exception) {
+            // Ignoriere typische Broken Pipe Exceptions (Browser hat Stream abgebrochen)
+        } finally {
+            try { inputStream?.close() } catch (e: Exception) {}
+            try { fd?.close() } catch (e: Exception) {}
         }
     }
 
