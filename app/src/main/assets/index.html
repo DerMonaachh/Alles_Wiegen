@@ -202,6 +202,24 @@
     .val-pos { font-weight: 700; color: var(--accent-gold); }
     .val-blue { color: var(--accent-blue); font-weight: 600; }
     .val-red { color: var(--accent-red); font-weight: 600; }
+
+    /* Autoplay Hint */
+    .autoplay-hint {
+      background-color: rgba(217, 67, 54, 0.15);
+      border: 1px solid var(--accent-red);
+      color: white;
+      padding: 12px 16px;
+      margin-bottom: 20px;
+      border-radius: 8px;
+      font-size: 0.95rem;
+      display: flex;
+      align-items: center;
+      cursor: pointer;
+      transition: all 0.2s ease;
+    }
+    .autoplay-hint:hover {
+      background-color: var(--accent-red);
+    }
   </style>
 </head>
 <body>
@@ -210,6 +228,11 @@
     <h1>LIVE SPIELSTAND</h1>
     <span id="connectionStatus" class="status-badge">Verbinde...</span>
   </header>
+
+  <!-- Autoplay Freigabe -->
+  <div id="autoplayHint" class="autoplay-hint" onclick="unlockAudio()">
+    <span>🔊 <strong>Hinweis:</strong> Klicke hier, um den Ton für Bagel-Videos in deinem Browser zu aktivieren!</span>
+  </div>
 
   <!-- Spieler-Buttons -->
   <div class="section-label">Wähle deinen Spieler:</div>
@@ -263,7 +286,7 @@
 
   <!-- Bagel Overlay -->
   <div id="bagelOverlay" style="display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: black; z-index: 9999; justify-content: center; align-items: center;">
-    <video id="bagelVideo" muted playsinline preload="auto" style="width: 100%; height: 100%; object-fit: contain; opacity: 0; transition: opacity 0.2s;"></video>
+    <video id="bagelVideo" playsinline preload="auto" style="width: 100%; height: 100%; object-fit: contain; opacity: 0; transition: opacity 0.2s;"></video>
     <audio id="bagelAudio" preload="auto"></audio>
     <div id="bagelText" style="position: absolute; font-size: 15vw; color: white; font-weight: 900; letter-spacing: 5px; text-shadow: 0px 0px 20px rgba(0,0,0,0.8); display: none;">BAGEL!</div>
   </div>
@@ -272,6 +295,26 @@
     let aktuellerStand = null;
     let gewaehlteSpielerId = localStorage.getItem("selectedPlayerId") || null;
     let isBagelPlaying = false;
+
+    function unlockAudio() {
+      const video = document.getElementById("bagelVideo");
+      const audio = document.getElementById("bagelAudio");
+
+      // Kurzer "Fake-Play", damit der Browser die Benutzer-Interaktion als "Media Allowed" markiert
+      const p1 = video.play().catch(()=>{});
+      if (p1 !== undefined) p1.then(() => video.pause()).catch(()=>{});
+
+      const p2 = audio.play().catch(()=>{});
+      if (p2 !== undefined) p2.then(() => audio.pause()).catch(()=>{});
+
+      const hint = document.getElementById("autoplayHint");
+      hint.style.backgroundColor = "#059669";
+      hint.style.borderColor = "#059669";
+      hint.innerHTML = "<span>✅ Ton & Video erfolgreich aktiviert!</span>";
+      setTimeout(() => {
+          hint.style.display = "none";
+      }, 2500);
+    }
 
     // 1. WebSocket Verbindung zum Android-Master aufbauen
     function connectWebSocket() {
@@ -373,17 +416,14 @@
           isBagelPlaying = true;
           overlay.style.display = "flex";
 
-          // Eindeutigen Zeitstempel hinzufügen, falls das Video/Audio vom Server neu bereitgestellt wird
-          // oder ein 404 gecached wurde.
+          // Eindeutigen Zeitstempel hinzufügen, um sicherzustellen, dass immer das aktuelle
+          // (möglicherweise neue, zufällige) Video/Audio geladen wird und kein falscher Cache greift.
           const ts = new Date().getTime();
-          if (!video.src || video.error) {
-              video.src = "/bagel-video?t=" + ts;
-              video.load();
-          }
-          if (!audio.src || audio.error) {
-              audio.src = "/bagel-audio?t=" + ts;
-              audio.load();
-          }
+          video.src = "/bagel-video?t=" + ts;
+          audio.src = "/bagel-audio?t=" + ts;
+
+          video.load();
+          audio.load();
 
           video.currentTime = 0;
           audio.currentTime = 0;

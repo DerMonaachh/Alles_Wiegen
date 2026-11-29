@@ -1,0 +1,36 @@
+--- app/src/main/java/com/example/alleswiegen/server/LocalWebServer.kt
++++ app/src/main/java/com/example/alleswiegen/server/LocalWebServer.kt
+@@ -10,6 +10,7 @@
+ import java.io.InputStreamReader
+ import java.io.OutputStream
+ import java.net.ServerSocket
+ import java.net.Socket
+ import java.security.MessageDigest
+ import java.util.concurrent.ConcurrentHashMap
++import android.net.Uri
+
+ class LocalWebServer {
+
+@@ -21,6 +22,18 @@
+     @Volatile
+     var isRunning: Boolean = false
+         private set
++
++    private var currentVideoUri: Uri? = null
++    private var currentAudioUri: Uri? = null
++    private var appContext: Context? = null
++
++    fun setBagelMedia(videoUri: Uri, audioUri: Uri, context: Context) {
++        currentVideoUri = videoUri
++        currentAudioUri = audioUri
++    }
++    fun clearBagelMedia() {
++        currentVideoUri = null
++        currentAudioUri = null
++    }
+
+     fun start(context: Context, port: Int = 8080, onClientConnected: (() -> Unit)? = null) {
+         if (isRunning) return
++        appContext = context.applicationContext
+
+         val htmlContent = try {
