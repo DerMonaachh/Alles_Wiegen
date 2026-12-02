@@ -27,6 +27,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.example.alleswiegen.screens.AchievementsScreen
 import com.example.alleswiegen.screens.AllEvents
 import com.example.alleswiegen.screens.BagelScreen
 import com.example.alleswiegen.screens.BestAndWorstScreen
@@ -143,6 +144,7 @@ fun AllesWiegenApp(viewModel: GameViewModel = viewModel()) {
                     Screen.EVENT -> Events(viewModel, uiState)
                     Screen.ALL_EVENTS -> AllEvents(viewModel, uiState)
                     Screen.ITEM_HANDLING -> ItemHandling(viewModel, uiState)
+                    Screen.ACHIEVEMENTS -> AchievementsScreen(viewModel, uiState)
 
 
 

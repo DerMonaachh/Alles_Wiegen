@@ -54,6 +54,20 @@ data class EventEntry(
         return "$name: $startTimestamp - $endTimestamp"
     }
 }
+@Entity(
+    tableName = "achievements",
+    indices = [Index(value = ["playerName", "achievementId"], unique = true)]
+)
+data class AchievementEntry(
+    @PrimaryKey(autoGenerate = true)
+    val id: Long = 0,
+    val playerName: String,
+    val achievementId: String,
+    val progress: Int = 0,
+    val tier: Int = 0, // 0 = Locked, 1 = Bronze, 2 = Silver, 3 = Gold
+    val timestamp: Long = System.currentTimeMillis()
+)
+
 @Dao
 interface PlayerScoreDao {
     @Insert
@@ -81,15 +95,44 @@ interface PlayerScoreDao {
 
     @Query("DELETE FROM events WHERE id = :eventId")
     suspend fun deleteEvent(eventId: Long)
+
+    @Query("SELECT * FROM achievements WHERE playerName = :playerName")
+    fun getAchievementsForPlayer(playerName: String): Flow<List<AchievementEntry>>
+
+    @Query("SELECT * FROM achievements WHERE playerName = :playerName AND achievementId = :achievementId LIMIT 1")
+    suspend fun getAchievement(playerName: String, achievementId: String): AchievementEntry?
+
+    @Upsert
+    suspend fun upsertAchievement(achievement: AchievementEntry)
+
+    @Query("DELETE FROM achievements WHERE playerName = :playerName")
+    suspend fun deleteAchievementsForPlayer(playerName: String)
+
+    @Query("DELETE FROM achievements")
+    suspend fun deleteAllAchievements()
 }
 
 
-@Database(entities = [PlayerScoreEntry::class, EventEntry::class], version = 12)
+@Database(entities = [PlayerScoreEntry::class, EventEntry::class, AchievementEntry::class], version = 13)
 abstract class AppDatabase : RoomDatabase() {
     abstract fun playerScoreDao(): PlayerScoreDao
 
     companion object {
-        // 2. Die Migrations-Logik definieren
+        val MIGRATION_12_13 = object : Migration(12, 13) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("""
+                    CREATE TABLE IF NOT EXISTS `achievements` (
+                        `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        `playerName` TEXT NOT NULL,
+                        `achievementId` TEXT NOT NULL,
+                        `progress` INTEGER NOT NULL,
+                        `tier` INTEGER NOT NULL,
+                        `timestamp` INTEGER NOT NULL
+                    )
+                """.trimIndent())
+                db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS `index_achievements_playerName_achievementId` ON `achievements` (`playerName`, `achievementId`)")
+            }
+        }
 
         @Volatile
         private var INSTANCE: AppDatabase? = null
@@ -101,10 +144,7 @@ abstract class AppDatabase : RoomDatabase() {
                     AppDatabase::class.java,
                     "alles_wiegen_database"
                 )
-                    // 3. Migration hinzufügen
-
-                    // 4. WICHTIG: Wenn die Migration fehlschlägt, löscht dies weiterhin alles.
-                    // Wenn du das NICHT willst, entferne .fallbackToDestructiveMigration(true)
+                    .addMigrations(MIGRATION_12_13)
                     .fallbackToDestructiveMigration(true)
                     .build()
                 INSTANCE = instance
@@ -133,8 +173,14 @@ class PlayerScoreRepository(private val dao: PlayerScoreDao) {
         dao.deleteScoresByTimestamp(timestamp)
     }
 
-     fun  getAllEvents() = dao.getAllEvents()
+    fun getAllEvents() = dao.getAllEvents()
     fun getScoresForRange(start: Long, end: Long) = dao.getScoresByTimeRange(start, end)
+
+    fun getAchievementsForPlayer(playerName: String): Flow<List<AchievementEntry>> = dao.getAchievementsForPlayer(playerName)
+    suspend fun getAchievement(playerName: String, achievementId: String): AchievementEntry? = dao.getAchievement(playerName, achievementId)
+    suspend fun upsertAchievement(achievement: AchievementEntry) = dao.upsertAchievement(achievement)
+    suspend fun deleteAchievementsForPlayer(playerName: String) = dao.deleteAchievementsForPlayer(playerName)
+    suspend fun deleteAllAchievements() = dao.deleteAllAchievements()
 }
 /*
 class ScoreViewModel(private val repository: PlayerScoreRepository) : ViewModel() {

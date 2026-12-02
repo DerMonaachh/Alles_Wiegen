@@ -7,6 +7,7 @@ import android.content.Context
 
 import androidx.compose.runtime.mutableStateOf
 import androidx.lifecycle.ViewModel
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -519,7 +520,7 @@ class GameViewModel (private val repository: PlayerScoreRepository) : ViewModel(
             Screen.SET_TARGET -> state.currentRound == 0 || hasSnapshot
             Screen.PlAYER_WEIGHING -> state.currentWeights.isEmpty() && hasSnapshot
             Screen.PICK_EXXER, Screen.SHOW_BEST_AND_WORST, Screen.ITEM_HANDLING, Screen.RANKING, Screen.WEIGH_BEFORE_EXXEN, Screen.WEIGH_AFTER_EXXEN -> hasSnapshot
-            Screen.OPTIONS, Screen.EVENT, Screen.ALL_EVENTS -> true
+            Screen.OPTIONS, Screen.EVENT, Screen.ALL_EVENTS, Screen.ACHIEVEMENTS -> true
         }
     }
 
@@ -602,7 +603,7 @@ class GameViewModel (private val repository: PlayerScoreRepository) : ViewModel(
                         playersSnapshot = null
                     )
                 }
-                Screen.OPTIONS, Screen.EVENT, Screen.ALL_EVENTS -> currentState.copy(
+                Screen.OPTIONS, Screen.EVENT, Screen.ALL_EVENTS, Screen.ACHIEVEMENTS -> currentState.copy(
                     currentScreen = currentState.previousScreen
                 )
                 else -> currentState
@@ -647,7 +648,6 @@ class GameViewModel (private val repository: PlayerScoreRepository) : ViewModel(
                     personalTarget = newTotalRequest-player.totalDrunk
                 )
             }
-            println("7777777777777777777777777777${currentState.previousScreen }")
             val infoUpdate = if (currentState.previousScreen != Screen.WEIGH_AFTER_EXXEN){
                 generateInfoText(updatedPlayers,targetAmount,currentState=currentState).first
             }
@@ -683,7 +683,6 @@ class GameViewModel (private val repository: PlayerScoreRepository) : ViewModel(
         }
 
         playersToStore.forEach { player ->
-            println("Store Data for ${player.name} at time ${time}")
             val score= PlayerScoreEntry(name=player.name,
                 totalErrorClassic = player.totalError,
                 totalErrorWithoutExer = player.regularError(),
@@ -700,14 +699,69 @@ class GameViewModel (private val repository: PlayerScoreRepository) : ViewModel(
 
 
             saveGameResult(score)
-            println("Stored Data")
-
+            checkAndUnlockAchievements(player, playersToStore)
         }
-
-        println("Stored Data fnished")
 
 
     }
+
+    private fun checkAndUnlockAchievements(player: Player, allPlayers: List<Player>) {
+        viewModelScope.launch {
+            Achievements.ALL.forEach { achievement ->
+                if (achievement.isUnlockedInGame(player, allPlayers)) {
+                    val existing = repository.getAchievement(player.name, achievement.id)
+                    val oldTier = existing?.tier ?: 0
+                    val currentProgress = (existing?.progress ?: 0) + 1
+                    val newTier = when {
+                        currentProgress >= achievement.goldReq -> 3
+                        currentProgress >= achievement.silverReq -> 2
+                        currentProgress >= achievement.bronzeReq -> 1
+                        else -> 0
+                    }
+                    val finalTier = maxOf(oldTier, newTier)
+                    repository.upsertAchievement(
+                        AchievementEntry(
+                            id = existing?.id ?: 0,
+                            playerName = player.name,
+                            achievementId = achievement.id,
+                            progress = currentProgress,
+                            tier = finalTier,
+                            timestamp = System.currentTimeMillis()
+                        )
+                    )
+
+                    // Füge JEDEN in diesem Spiel erfüllten Erfolg zu den Benachrichtigungen hinzu
+                    _uiState.update { state ->
+                        val currentNotices = state.unlockedAchievementsInCurrentGame
+                        state.copy(
+                            unlockedAchievementsInCurrentGame = currentNotices + UnlockedAchievementNotice(
+                                playerName = player.name,
+                                achievement = achievement,
+                                tier = finalTier
+                            )
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    fun getAchievementsForPlayer(playerName: String): Flow<List<AchievementEntry>> {
+        return repository.getAchievementsForPlayer(playerName)
+    }
+
+    fun clearAchievementsForPlayer(playerName: String) {
+        viewModelScope.launch {
+            repository.deleteAchievementsForPlayer(playerName)
+        }
+    }
+
+    fun clearAllAchievements() {
+        viewModelScope.launch {
+            repository.deleteAllAchievements()
+        }
+    }
+
     @SuppressLint("DefaultLocale")
     fun generateCsvForQr(): String {
         val time = uiState.value.lastStoredGameTime
@@ -1010,9 +1064,26 @@ class GameViewModel (private val repository: PlayerScoreRepository) : ViewModel(
     }
     fun pickExxer(name: String) {
         clearWeights()
-        _uiState.update { 
-            val snap = it.players.toList() // Snapshot bevor exxer ausgewählt wird, nur zur sicherheit
-            it.copy(exxer = name, currentScreen = Screen.WEIGH_BEFORE_EXXEN, playersSnapshot = snap) 
+        _uiState.update { currentState ->
+            val snap = currentState.players.toList() // Snapshot bevor exxer ausgewählt wird, nur zur sicherheit
+            val maxTotalError = currentState.players.maxOfOrNull { it.totalError }
+            val chosenPlayer = currentState.players.find { it.name == name }
+            val isPickedLast = maxTotalError != null && chosenPlayer != null && chosenPlayer.totalError == maxTotalError
+
+            val updatedPlayers = if (isPickedLast) {
+                currentState.players.map { player ->
+                    if (player.lastError == 0) {
+                        player.copy(gaveBagelToLast = true)
+                    } else player
+                }
+            } else currentState.players
+
+            currentState.copy(
+                players = updatedPlayers,
+                exxer = name,
+                currentScreen = Screen.WEIGH_BEFORE_EXXEN,
+                playersSnapshot = snap
+            )
         }
     }
     fun GoToNextTarget(){
@@ -1170,6 +1241,7 @@ class GameViewModel (private val repository: PlayerScoreRepository) : ViewModel(
                         if (victim != null && player.name == victim.name) {
                             updatedPlayer = updatedPlayer.copy(
                                 totalError = updatedPlayer.totalError + usedItem.wert,
+                                redBlueHopfenHitCount = updatedPlayer.redBlueHopfenHitCount + 1
                             )
                         }
                     }
@@ -1178,7 +1250,8 @@ class GameViewModel (private val repository: PlayerScoreRepository) : ViewModel(
                             updatedPlayer = updatedPlayer.copy(
                                 totalError = updatedPlayer.totalError + usedItem.wert,
                                 nextErrorMultiplier = usedItem.multiplikator,
-                                itemHit = 2
+                                itemHit = 2,
+                                redBlueHopfenHitCount = updatedPlayer.redBlueHopfenHitCount + 1
                             )
                             extraInfo = "${leader.name} wurde getroffen."
                         }
@@ -1233,10 +1306,23 @@ class GameViewModel (private val repository: PlayerScoreRepository) : ViewModel(
                     }
                 }
 
-                // 2. Remove item from trigger
+                // 2. Remove item from trigger & update stats
                 if (player.name == trigger.name) {
+                    var isKingKilled = updatedPlayer.kingKilled
+                    if (usedItem.id == 2 && leader != null && leader.name != trigger.name) {
+                        val leaderNewError = leader.totalError + usedItem.wert
+                        val otherHasLessError = currentState.players.any { p ->
+                            p.name != leader.name && p.totalError < leaderNewError
+                        }
+                        if (otherHasLessError) {
+                            isKingKilled = true
+                        }
+                    }
+
                     updatedPlayer = updatedPlayer.copy(
-                        items = updatedPlayer.items.drop(1)
+                        items = updatedPlayer.items.drop(1),
+                        itemsUsedCount = updatedPlayer.itemsUsedCount + 1,
+                        kingKilled = isKingKilled
                     )
                 }
 
@@ -1403,7 +1489,7 @@ class GameViewModel (private val repository: PlayerScoreRepository) : ViewModel(
 
         // 2. Bluetooth Adresse laden (NEU)
         val savedAddress = prefs.getString("bluetooth_address", "AA:BB:CC:DD:EE:FF") ?: "AA:BB:CC:DD:EE:FF"
-        val savedService = prefs.getString("service_uuid", "fff0") ?: "ffff0"
+        val savedService = prefs.getString("service_uuid", "fff0") ?: "fff0"
         val savedCharacteristic = prefs.getString("bluetooth_characteristic", "fff1") ?: "fff1"
         val vibrate = (prefs.getString("vibration", "true") ?: "true").toBoolean()
         val jingle = (prefs.getString("jingle", "true") ?: "true").toBoolean()
@@ -1579,7 +1665,8 @@ class GameViewModel (private val repository: PlayerScoreRepository) : ViewModel(
                 nfcIsUsed = false,
                 gameEnds = false,
                 exxer = "",
-                showStartupDialog = false
+                showStartupDialog = false,
+                unlockedAchievementsInCurrentGame = emptyList()
             )
         }
     }

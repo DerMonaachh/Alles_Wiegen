@@ -22,6 +22,7 @@ object PatchNotes {
             bulletPoint("Verhindert spielbrechendes mehrfaches Zurückgehen")
             bulletPoint("Neue Wertungs-Metriken und Spieler Auswahl für den Graph")
             bulletPoint("Bagel Video nach Bagel auf Bagel")
+            bulletPoint("Achievements")
 
             append("\n")
 

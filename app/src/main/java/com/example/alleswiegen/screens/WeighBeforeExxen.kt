@@ -104,7 +104,7 @@ fun WeighBeforeExxenScreen(
                     )
                     Spacer(modifier = Modifier.height(4.dp))
                     Text(
-                        text = "Trink dein Glas aus und fülle es wieder auf. Wiege es anschliessend auf diesem Bildschirm erneut ein.",
+                        text = "Trink dein Glas aus und fülle es wieder auf. Wiege es anschließend auf diesem Bildschirm erneut ein.",
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.85f)
                     )

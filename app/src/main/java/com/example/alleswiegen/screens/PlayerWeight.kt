@@ -193,8 +193,8 @@ fun PlayerWeightingScreen(viewModel: GameViewModel, uiState: GameUiState) {
 
                     if (uiState.showTutorialOverlay) {
                         TutorialHighlightBox(
-                            text = "Hier das neue Gewicht nach dem Trinken eintragen. Ziel ist es, möglichst genau das persöhnliche Ziel (Zahl in den Klammern) zu erreichen." +
-                                    "Wenn du ein kompatible Waage und NFC verwendest, musst du nur den Chip Scannen und das Getränk abstellen andernfalls, nutze den Button oder gib das Gewicht per Hand ein.",
+                            text = "Hier das neue Gewicht nach dem Trinken eintragen. Ziel ist es, möglichst genau das persönliche Ziel (Zahl in den Klammern) zu erreichen. " +
+                                    "Wenn du eine kompatible Waage und NFC verwendest, musst du nur den Chip scannen und das Getränk abstellen, andernfalls nutze den Button oder gib das Gewicht per Hand ein.",
                             modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp)
                         )
                     }

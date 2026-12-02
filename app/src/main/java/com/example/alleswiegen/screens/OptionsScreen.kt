@@ -24,6 +24,7 @@ import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CircularProgressIndicator
 import com.example.alleswiegen.utils.PermissionUtils
@@ -915,6 +916,7 @@ private fun ErrorPointRow(
 fun GeneralOptions(viewModel: GameViewModel, uiState: GameUiState, onOpenQuickStart: () -> Unit) {
     val context = LocalContext.current
     var showDeleteDialog by remember { mutableStateOf(false) }
+    var showDeleteAchievementsDialog by remember { mutableStateOf(false) }
     var showPatchNotesDialog by remember { mutableStateOf(false) }
 
     // Launcher für den Ordner-Picker (Jingle Location)
@@ -956,8 +958,8 @@ fun GeneralOptions(viewModel: GameViewModel, uiState: GameUiState, onOpenQuickSt
     if (showDeleteDialog) {
         AlertDialog(
             onDismissRequest = { showDeleteDialog = false },
-            title = { Text("Wirklich löschen?") },
-            text = { Text("Möchtest du wirklich alle Einträge in der Datenbank löschen? Diese Aktion kann nicht rückgängig gemacht werden.") },
+            title = { Text("Wirklich alle Spiele löschen?") },
+            text = { Text("Möchtest du wirklich alle Spiele in der Datenbank löschen? Diese Aktion kann nicht rückgängig gemacht werden.") },
             confirmButton = {
                 TextButton(
                     onClick = {
@@ -970,6 +972,29 @@ fun GeneralOptions(viewModel: GameViewModel, uiState: GameUiState, onOpenQuickSt
             },
             dismissButton = {
                 TextButton(onClick = { showDeleteDialog = false }) {
+                    Text("Abbrechen")
+                }
+            }
+        )
+    }
+
+    if (showDeleteAchievementsDialog) {
+        AlertDialog(
+            onDismissRequest = { showDeleteAchievementsDialog = false },
+            title = { Text("Wirklich alle Achievements löschen?") },
+            text = { Text("Möchtest du wirklich alle Achievements in der Datenbank löschen? Diese Aktion kann nicht rückgängig gemacht werden.") },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        viewModel.clearAllAchievements()
+                        showDeleteAchievementsDialog = false
+                    }
+                ) {
+                    Text("Löschen")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showDeleteAchievementsDialog = false }) {
                     Text("Abbrechen")
                 }
             }
@@ -1056,7 +1081,7 @@ fun GeneralOptions(viewModel: GameViewModel, uiState: GameUiState, onOpenQuickSt
                     )
                     Spacer(Modifier.height(8.dp))
                     Text(
-                        text = "App-Version 1.19" ,
+                        text = "App-Version 1.20" ,
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.primary
                     )
@@ -1064,7 +1089,7 @@ fun GeneralOptions(viewModel: GameViewModel, uiState: GameUiState, onOpenQuickSt
                         onClick = { showPatchNotesDialog = true },
                         modifier = Modifier.fillMaxWidth()
                     ) {
-                        Text("Patch Notes und Dank ansehen")
+                        Text("Patch Notes ansehen")
                     }
 
                     Spacer(Modifier.height(8.dp))
@@ -1152,7 +1177,18 @@ fun GeneralOptions(viewModel: GameViewModel, uiState: GameUiState, onOpenQuickSt
                         onClick = { showDeleteDialog = true },
                         modifier = Modifier.fillMaxWidth()
                     ) {
-                        Text("Alle Einträge löschen")
+                        Text("Alle Spiele löschen")
+                    }
+                    Spacer(Modifier.height(8.dp))
+                    Button(
+                        onClick = { showDeleteAchievementsDialog = true },
+                        modifier = Modifier.fillMaxWidth(),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = MaterialTheme.colorScheme.error,
+                            contentColor = MaterialTheme.colorScheme.onError
+                        )
+                    ) {
+                        Text("Alle Achievements löschen")
                     }
                 }
             }

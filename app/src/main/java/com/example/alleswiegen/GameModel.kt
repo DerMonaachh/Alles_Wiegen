@@ -14,7 +14,11 @@ data class Player(
     val extraDrunkAccount: Int = 0,
     val items: List<Item> = emptyList(),
     val nextErrorMultiplier: Double = 1.0,
-    val itemHit:Int=0
+    val itemHit: Int = 0,
+    val itemsUsedCount: Int = 0,
+    val kingKilled: Boolean = false,
+    val gaveBagelToLast: Boolean = false,
+    val redBlueHopfenHitCount: Int = 0
 ) {
 
 
@@ -53,6 +57,12 @@ data class SipError(
     val exxer: Boolean,
 )
 
+data class UnlockedAchievementNotice(
+    val playerName: String,
+    val achievement: AchievementDefinition,
+    val tier: Int
+)
+
 enum class Screen {
     SETUP,
     INITIAL_WEIGHING,
@@ -67,10 +77,7 @@ enum class Screen {
     EVENT,
     ALL_EVENTS,
     ITEM_HANDLING,
-
-
-
-
+    ACHIEVEMENTS,
 }
 /*
 data class PlayerScoreEntry(
@@ -165,7 +172,8 @@ data class GameUiState(
     val discoveredBluetoothDevices: List<DiscoveredBluetoothDevice> = emptyList(),
     val serverIpUrl: String = "",
     val showServerQrDialog: Boolean = false,
-    val showWifiErrorDialog: Boolean = false
+    val showWifiErrorDialog: Boolean = false,
+    val unlockedAchievementsInCurrentGame: List<UnlockedAchievementNotice> = emptyList()
 ) {
     fun getEffectiveItems(): List<Item> {
         return AvailableItems.items.map { item ->

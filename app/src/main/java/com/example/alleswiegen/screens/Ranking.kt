@@ -16,18 +16,27 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 
 import androidx.compose.material.icons.Icons
+import androidx.compose.foundation.background
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.automirrored.filled.ShowChart
+import androidx.compose.material.icons.filled.EmojiEvents
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.text.font.FontWeight
 import com.example.alleswiegen.GameUiState
 import com.example.alleswiegen.GameViewModel
 import com.example.alleswiegen.PlayerScoreEntry
+import com.example.alleswiegen.UnlockedAchievementNotice
 import com.example.alleswiegen.components.EvaluationGraphDialog
 import com.example.alleswiegen.getRankOf
 import com.google.zxing.BarcodeFormat
@@ -50,6 +59,7 @@ fun RankingScreen(viewModel: GameViewModel, uiState: GameUiState) {
     var selectedMode by remember { mutableStateOf(RankingMode.Gesamt) }
     val context = LocalContext.current
     var showQrDialog by remember { mutableStateOf(false) }
+    var showUnlockedAchievementsDialog by remember { mutableStateOf(false) }
     var isResultExpanded by remember { mutableStateOf(false) }
     var showEvaluationGraph by remember { mutableStateOf(false) }
 
@@ -251,21 +261,47 @@ fun RankingScreen(viewModel: GameViewModel, uiState: GameUiState) {
 
         // Button unten fixiert
         Box(modifier = Modifier.padding(16.dp)) {
-            Row() {
-                OutlinedButton(
-                    onClick = { viewModel.resetGame(context) },
-                    modifier = Modifier.weight(0.5f)
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                val unlockedCount = uiState.unlockedAchievementsInCurrentGame.size
+                val hasUnlocked = unlockedCount > 0
+
+                Button(
+                    onClick = { showUnlockedAchievementsDialog = true },
+                    enabled = hasUnlocked,
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = if (hasUnlocked) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerHigh
+                    )
                 ) {
-                    Text("Hauptmenü")
+                    Icon(
+                        imageVector = Icons.Default.EmojiEvents,
+                        contentDescription = "Achievements",
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(
+                        text = if (hasUnlocked) "Erreichte Achievements ($unlockedCount)" else "Keine neuen Achievements"
+                    )
                 }
-                OutlinedButton(
-                    onClick = { showQrDialog=true },
-                    modifier = Modifier.weight(0.5f)
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Text("QR Code")
+                    OutlinedButton(
+                        onClick = { viewModel.resetGame(context) },
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Text("Hauptmenü")
+                    }
+                    OutlinedButton(
+                        onClick = { showQrDialog = true },
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Text("QR Code")
+                    }
                 }
             }
-
         }
     }
     if (showQrDialog) {
@@ -280,5 +316,147 @@ fun RankingScreen(viewModel: GameViewModel, uiState: GameUiState) {
             }
         )
     }
+    if (showUnlockedAchievementsDialog) {
+        UnlockedAchievementsDialog(
+            notices = uiState.unlockedAchievementsInCurrentGame,
+            onDismiss = { showUnlockedAchievementsDialog = false }
+        )
+    }
+}
+
+@Composable
+fun UnlockedAchievementsDialog(
+    notices: List<UnlockedAchievementNotice>,
+    onDismiss: () -> Unit
+) {
+    var currentIndex by remember { mutableIntStateOf(0) }
+
+    if (notices.isEmpty()) {
+        onDismiss()
+        return
+    }
+
+    val currentNotice = notices.getOrNull(currentIndex) ?: notices.first()
+    val definition = currentNotice.achievement
+    val tier = currentNotice.tier
+
+    val bronzeColor = Color(0xFFCD7F32)
+    val silverColor = Color(0xFFC0C0C0)
+    val goldColor = Color(0xFFFFD700)
+
+    val (badgeText, badgeColor) = when (tier) {
+        3 -> "GOLD" to goldColor
+        2 -> "SILBER" to silverColor
+        1 -> "BRONZE" to bronzeColor
+        else -> "FREIGESCHALTET" to MaterialTheme.colorScheme.primary
+    }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = {
+            Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth()) {
+                Text(
+                    text = "🎉 Achievement Freigeschaltet!",
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.primary
+                )
+                Spacer(modifier = Modifier.height(4.dp))
+                Text(
+                    text = "Erreicht von ${currentNotice.playerName}",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+            }
+        },
+        text = {
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(vertical = 8.dp)
+            ) {
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .size(88.dp)
+                        .clip(CircleShape)
+                        .background(badgeColor.copy(alpha = 0.25f))
+                ) {
+                    if (definition.imageResId != null) {
+                        Image(
+                            painter = painterResource(id = definition.imageResId),
+                            contentDescription = definition.title,
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .clip(CircleShape)
+                        )
+                    } else {
+                        Icon(
+                            imageVector = definition.icon,
+                            contentDescription = definition.title,
+                            tint = badgeColor,
+                            modifier = Modifier.size(56.dp)
+                        )
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(12.dp))
+
+                Surface(
+                    color = badgeColor,
+                    shape = RoundedCornerShape(12.dp)
+                ) {
+                    Text(
+                        text = badgeText,
+                        color = Color.White,
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
+                    )
+                }
+
+                Spacer(modifier = Modifier.height(12.dp))
+
+                Text(
+                    text = definition.title,
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold
+                )
+
+                Spacer(modifier = Modifier.height(4.dp))
+
+                Text(
+                    text = definition.description,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                )
+
+                Spacer(modifier = Modifier.height(16.dp))
+
+                Text(
+                    text = "Achievement ${currentIndex + 1} von ${notices.size}",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.outline
+                )
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = {
+                    if (currentIndex < notices.size - 1) {
+                        currentIndex++
+                    } else {
+                        onDismiss()
+                    }
+                }
+            ) {
+                Text(if (currentIndex < notices.size - 1) "Nächstes" else "Schließen")
+            }
+        }
+    )
 }
 

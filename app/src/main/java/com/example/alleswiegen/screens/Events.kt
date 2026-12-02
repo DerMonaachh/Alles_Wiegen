@@ -83,13 +83,13 @@ import com.example.alleswiegen.components.getFinalPlayerRanks
 import com.example.alleswiegen.components.transformScoresToPlayerRanks
 enum class Methoden(val displayName: String, val explanation: String,val yAxis: String) {
     KLASSISCH("Punkte-Wertung", "Berechnung basierend auf Platzierung und durchschnittlichem Fehler.","Punkte"),
-    EXXEN("Punkte-Wertung ohne Bagel-Strafe", "Berechnung wie Punkte-Wertung aber ohne den Fehler der Bagel Strafe.","Punkte"),
-    DURSCHNITTLICHER_FEHLER("Durchschnitt. Fehler", "Der durchschnittliche Fehler über alle Spiele in Gramm (inklusive Bagel-Strafe).","g"),
-    DURCHSCHNITT_OHNE_STRAFE("Durchschnitt. Fehler ohne Bagel-Strafe", "Der durchschnittliche Fehler über alle Spiele in Gramm (exklusive Bagel-Strafe).","g"),
+    EXXEN("Punkte-Wertung ohne Bagel-Strafe", "Berechnung wie Punkte-Wertung, aber ohne den Fehler der Bagel-Strafe.","Punkte"),
+    DURSCHNITTLICHER_FEHLER("Durchschnittlicher Fehler", "Der durchschnittliche Fehler über alle Spiele in Gramm (inklusive Bagel-Strafe).","g"),
+    DURCHSCHNITT_OHNE_STRAFE("Durchschnittlicher Fehler ohne Bagel-Strafe", "Der durchschnittliche Fehler über alle Spiele in Gramm (exklusive Bagel-Strafe).","g"),
     BAGEL("Bagelquote", "Durchschnittliche Bagels (0g Fehler) pro Spiel.","Bagel pro Spiel"),
     BAGEL_GESAMT("Gesamte Bagels", "Aufsummierte Anzahl aller erreichten Bagels.","Bagel"),
-    STRAFSCHLUCK_MAGNET("Strafschluck Magnet", "Wer musste die meisten Straf-Bagel trinken.","Straf-Bagel"),
-    EWIGER_SIEGER("Ewiger Sieger", "Wer ist am häufigsten Erster geworden.","Siege")
+    STRAFSCHLUCK_MAGNET("Strafschluck-Magnet", "Wer musste die meisten Straf-Bagels trinken?","Straf-Bagel"),
+    EWIGER_SIEGER("Ewiger Sieger", "Wer ist am häufigsten Erster geworden?","Siege")
     ;
 
 

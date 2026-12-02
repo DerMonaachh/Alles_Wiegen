@@ -38,6 +38,7 @@ import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
+import androidx.compose.material.icons.filled.EmojiEvents
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.List
@@ -327,6 +328,12 @@ fun SetupScreen(viewModel: GameViewModel, uiState: GameUiState) {
 
                     if (uiState.gameMode == GameMode.Items) {
                         Spacer(Modifier.height(8.dp))
+                        Text(
+                            "Im Item-Modus werden nach jeder Runde Items an die Spieler verteilt, die sie einsetzen können, um sich selbst zu helfen oder anderen zu schaden.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f)
+                        )
+                        Spacer(Modifier.height(8.dp))
                         ExposedDropdownMenuBox(
                             expanded = expandedItemDistro,
                             onExpandedChange = { expandedItemDistro = !expandedItemDistro },
@@ -404,6 +411,13 @@ fun SetupScreen(viewModel: GameViewModel, uiState: GameUiState) {
                             }
                         }
                     } else {
+                        Spacer(Modifier.height(8.dp))
+                        Text(
+                            "Im normalen Modus wird das Spiel wie im Quickstart-Guide beschrieben gespielt. Versucht immer so genau wie möglich ein Zielgewicht zu treffen, und der Beste darf nach jeder Runde Strafschlucke verteilen.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f)
+                        )
+                        Spacer(Modifier.height(8.dp))
                         Text(
                             "Keine spezifischen Einstellungen für ${uiState.gameMode.displayName}",
                             style = MaterialTheme.typography.bodySmall,
@@ -560,15 +574,26 @@ fun SetupScreen(viewModel: GameViewModel, uiState: GameUiState) {
             Button(
                 onClick = { viewModel.navigateTo(Screen.EVENT) },
                 modifier = Modifier
-                    .weight(1f)
                     .height(56.dp),
                 shape = RoundedCornerShape(12.dp),
                 colors = ButtonDefaults.buttonColors(
-                    containerColor = MaterialTheme.colorScheme.primary
+                    containerColor = MaterialTheme.colorScheme.primaryContainer,
+                    contentColor = MaterialTheme.colorScheme.onPrimaryContainer
                 )
             ) {
-                //Text("Ergebnisse")
                 Icon(Icons.AutoMirrored.Filled.List, contentDescription = "Ergebnisse")
+            }
+            Button(
+                onClick = { viewModel.navigateTo(Screen.ACHIEVEMENTS) },
+                modifier = Modifier
+                    .height(56.dp),
+                shape = RoundedCornerShape(12.dp),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = MaterialTheme.colorScheme.primaryContainer,
+                    contentColor = MaterialTheme.colorScheme.onPrimaryContainer
+                )
+            ) {
+                Icon(Icons.Default.EmojiEvents, contentDescription = "Achievements")
             }
             Button(
                 onClick = { viewModel.navigateTo(Screen.INITIAL_WEIGHING) },
