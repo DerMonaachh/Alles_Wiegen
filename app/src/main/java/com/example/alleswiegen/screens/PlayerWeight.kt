@@ -291,8 +291,16 @@ fun PlayerWeightingScreen(viewModel: GameViewModel, uiState: GameUiState) {
                                         shape = RoundedCornerShape(12.dp),
                                         singleLine = true
                                     )
-                                },landscape = true
-
+                                },
+                                landscape = true,
+                                onRemovePlayer = {
+                                    if (uiState.players.size > 1) {
+                                        viewModel.removePlayer(player.name)
+                                        Toast.makeText(context, "${player.name} entfernt", Toast.LENGTH_SHORT).show()
+                                    } else {
+                                        Toast.makeText(context, "Es muss mindestens 1 Spieler im Spiel bleiben", Toast.LENGTH_SHORT).show()
+                                    }
+                                }
                             )
                         }
 
@@ -381,6 +389,7 @@ fun PlayerWeightingScreen(viewModel: GameViewModel, uiState: GameUiState) {
         // Anzeige eines Warnhinweises, falls Werte ungültig sind (optional aber hilfreich)
 
         if (!allInputsValid && currentWeights.isNotEmpty()) {
+            Spacer(Modifier.width(8.dp))
             Text(
                 text = "Hinweis: Alle Gewichte müssen kleiner sein als der Startwert!",
                 color = MaterialTheme.colorScheme.error,
@@ -434,14 +443,22 @@ fun PlayerWeightingScreen(viewModel: GameViewModel, uiState: GameUiState) {
                                             showCelebrationVideo = true
                                         }
                                     },
-                                    label = { Text("Aktuell") },
+                                    label = { Text("g") },
                                     suffix = { Text("g") },
                                     isError = isError,
                                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                                    modifier = Modifier.width(110.dp),
+                                    modifier = Modifier.fillMaxWidth(),
                                     shape = RoundedCornerShape(12.dp),
                                     singleLine = true
                                 )
+                            },
+                            onRemovePlayer = {
+                                if (uiState.players.size > 1) {
+                                    viewModel.removePlayer(player.name)
+                                    Toast.makeText(context, "${player.name} entfernt", Toast.LENGTH_SHORT).show()
+                                } else {
+                                    Toast.makeText(context, "Es muss mindestens 1 Spieler im Spiel bleiben", Toast.LENGTH_SHORT).show()
+                                }
                             }
                         )
                     }

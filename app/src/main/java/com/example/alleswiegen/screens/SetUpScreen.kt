@@ -32,6 +32,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Delete
@@ -39,6 +40,7 @@ import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.List
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -565,7 +567,8 @@ fun SetupScreen(viewModel: GameViewModel, uiState: GameUiState) {
                     containerColor = MaterialTheme.colorScheme.primary
                 )
             ) {
-                Text("Ergebnisse")
+                //Text("Ergebnisse")
+                Icon(Icons.AutoMirrored.Filled.List, contentDescription = "Ergebnisse")
             }
             Button(
                 onClick = { viewModel.navigateTo(Screen.INITIAL_WEIGHING) },

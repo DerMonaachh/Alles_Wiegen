@@ -35,8 +35,19 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.alleswiegen.GameUiState
 import com.example.alleswiegen.GameViewModel
+import com.example.alleswiegen.R
 import com.example.alleswiegen.components.ScaleInfo
 import com.example.alleswiegen.components.WeightInputField
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import android.net.Uri
+import androidx.core.net.toUri
 
 @Composable
 fun WeighAfterExxenScreen(
@@ -53,6 +64,7 @@ fun WeighAfterExxenScreen(
     val inputValid = weightDouble != null
     val liveWeightValue = liveWeight.toIntOrNull() ?: 0
     val context = LocalContext.current
+    var showCelebrationVideo by remember { mutableStateOf(false) }
 
     Column(
         modifier = Modifier
@@ -134,7 +146,7 @@ fun WeighAfterExxenScreen(
                     )
                     Spacer(modifier = Modifier.width(10.dp))
                     Text(
-                        text = "Du darfst einmal zwischenwiegen.",
+                        text = "Hausregel: Du darfst einmal Zwischen-Wiegen und wenn dein absoluter Fehler größer als 30 ist, darfst du nochmal trinken.",
                         style = MaterialTheme.typography.bodyMedium,
                         fontWeight = FontWeight.Medium,
                         color = MaterialTheme.colorScheme.onSecondaryContainer
@@ -151,6 +163,10 @@ fun WeighAfterExxenScreen(
             player = player,
             onWeightChange = { newValue ->
                 viewModel.updateWeight(newValue, player.name)
+                val newDouble = newValue.toIntOrNull() ?: -1
+                if (player.upcomingError(newDouble) == 0 && uiState.showJingle) {
+                    showCelebrationVideo = true
+                }
             },
             liveWeight = liveWeight,
             context = context,
@@ -183,6 +199,10 @@ fun WeighAfterExxenScreen(
                     isBluetoothConnected = uiState.isBluetoothConnected,
                     onWeightChange = { newValue ->
                         viewModel.updateWeight(newValue, player.name)
+                        val newDouble = newValue.toIntOrNull() ?: -1
+                        if (player.upcomingError(newDouble) == 0 && uiState.showJingle) {
+                            showCelebrationVideo = true
+                        }
                     }
                 )
             }
@@ -226,10 +246,10 @@ fun WeighAfterExxenScreen(
         // --- Action Button ---
         Button(
             onClick = {
-                if (weightDouble != 0) {
+                if (weightDouble != null && weightDouble != 0) {
                     viewModel.updatePersonalTargetAfterExxen(weightDouble)
                 } else {
-                    Toast.makeText(context, "Gewicht ist leer", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(context, "Gewicht ist ungültig", Toast.LENGTH_SHORT).show()
                 }
             },
             enabled = inputValid,
@@ -253,6 +273,65 @@ fun WeighAfterExxenScreen(
                 contentDescription = null,
                 modifier = Modifier.size(20.dp)
             )
+        }
+    }
+    
+    if (showCelebrationVideo) {
+        val audioUri = remember {
+            "android.resource://${context.packageName}/${R.raw.bagel_audio}".toUri()
+        }
+        val videoUri = remember {
+            val folderPath = uiState.jingleLocation
+            var selectedUri: Uri? = null
+
+            if (folderPath.isNotBlank()) {
+                try {
+                    val treeUri = folderPath.toUri()
+                    val pickedDir = androidx.documentfile.provider.DocumentFile.fromTreeUri(context, treeUri)
+
+                    if (pickedDir != null && pickedDir.isDirectory) {
+                        val files = pickedDir.listFiles()
+
+                        val videoFiles = files.filter { file ->
+                            val name = file.name?.lowercase() ?: ""
+                            file.isFile && (
+                                    name.endsWith(".mp4") ||
+                                            name.endsWith(".mkv") ||
+                                            name.endsWith(".3gp") ||
+                                            name.endsWith(".mov")
+                                    )
+                        }
+
+                        if (videoFiles.isNotEmpty()) {
+                            selectedUri = videoFiles.random().uri
+                        }
+                    }
+                } catch (e: Exception) {
+                    println("Fehler beim Laden des Verzeichnisses: ${e.message}")
+                    e.printStackTrace()
+                }
+            }
+            selectedUri ?: "android.resource://${context.packageName}/${R.raw.bagel}".toUri()
+        }
+
+        Dialog(
+            onDismissRequest = { showCelebrationVideo = false },
+            properties = DialogProperties(
+                usePlatformDefaultWidth = false,
+                dismissOnBackPress = true
+            )
+        ) {
+            LaunchedEffect(Unit) {
+                viewModel.startBagelStream(videoUri, audioUri, context)
+            }
+            DisposableEffect(Unit) {
+                onDispose {
+                    viewModel.stopBagelStream()
+                }
+            }
+            BagelScreen(videoUri = videoUri, audioUri = audioUri) {
+                showCelebrationVideo = false
+            }
         }
     }
 }

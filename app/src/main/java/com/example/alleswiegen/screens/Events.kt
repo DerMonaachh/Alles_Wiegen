@@ -19,13 +19,18 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Games
 import androidx.compose.material.icons.filled.QrCode
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Fullscreen
+import androidx.compose.foundation.clickable
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -76,11 +81,16 @@ import com.example.alleswiegen.components.EventData
 import com.example.alleswiegen.components.EventEditDialog
 import com.example.alleswiegen.components.getFinalPlayerRanks
 import com.example.alleswiegen.components.transformScoresToPlayerRanks
-enum class Methoden(val displayName: String) {
-    KLASSISCH("Klassische Wertung"),
-    BAGEL("Bagel Quote"),
-    EXXEN("Ohne Bagel"),
-    DURSCHNITTLICHER_FEHLER("Durschnittlicher Fehler");
+enum class Methoden(val displayName: String, val explanation: String,val yAxis: String) {
+    KLASSISCH("Punkte-Wertung", "Berechnung basierend auf Platzierung und durchschnittlichem Fehler.","Punkte"),
+    EXXEN("Punkte-Wertung ohne Bagel-Strafe", "Berechnung wie Punkte-Wertung aber ohne den Fehler der Bagel Strafe.","Punkte"),
+    DURSCHNITTLICHER_FEHLER("Durchschnitt. Fehler", "Der durchschnittliche Fehler über alle Spiele in Gramm (inklusive Bagel-Strafe).","g"),
+    DURCHSCHNITT_OHNE_STRAFE("Durchschnitt. Fehler ohne Bagel-Strafe", "Der durchschnittliche Fehler über alle Spiele in Gramm (exklusive Bagel-Strafe).","g"),
+    BAGEL("Bagelquote", "Durchschnittliche Bagels (0g Fehler) pro Spiel.","Bagel pro Spiel"),
+    BAGEL_GESAMT("Gesamte Bagels", "Aufsummierte Anzahl aller erreichten Bagels.","Bagel"),
+    STRAFSCHLUCK_MAGNET("Strafschluck Magnet", "Wer musste die meisten Straf-Bagel trinken.","Straf-Bagel"),
+    EWIGER_SIEGER("Ewiger Sieger", "Wer ist am häufigsten Erster geworden.","Siege")
+    ;
 
 
     // Hilfsfunktion, um eine Liste für das Dropdown zu bekommen
@@ -110,6 +120,7 @@ fun Events(
 
     var expandedRating by remember { mutableStateOf(false) }
     var expandedGameMode by remember { mutableStateOf(false) }
+    var isGraphFullscreen by rememberSaveable { mutableStateOf(false) }
     var selectedRatingMethod by rememberSaveable { mutableStateOf(Methoden.KLASSISCH.displayName) }
     var selectedGameMode by rememberSaveable { mutableStateOf(GameMode.Normal.displayName)}
     var showDialog by remember { mutableStateOf(false) }
@@ -122,6 +133,9 @@ fun Events(
     var showConfirmDialog by remember { mutableStateOf(false) }
     val configuration = LocalConfiguration.current
     val isLandscape = configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
+    var selectedPlayersList by rememberSaveable { mutableStateOf(emptyList<String>()) }
+    val selectedPlayers = selectedPlayersList.toSet()
+
     val scannerOptions = remember {
         com.google.mlkit.vision.codescanner.GmsBarcodeScannerOptions.Builder()
             .setBarcodeFormats(com.google.mlkit.vision.barcode.common.Barcode.FORMAT_QR_CODE)
@@ -182,6 +196,13 @@ fun Events(
     // State for Ranking vs Graph (0 = Ranking, 1 = Graph)
     var selectedViewIndex by rememberSaveable { mutableIntStateOf(0) }
     val viewOptions = listOf("Ranking", "Graph")
+    
+    val filteredGraphList = if (selectedPlayers.isEmpty()) {
+        graphList
+    } else {
+        graphList.filter { it.name in selectedPlayers }
+    }
+    
     if (showDialog) {
         EventEditDialog(
             initialEvent = editingEvent ?: EventData(),
@@ -206,7 +227,9 @@ fun Events(
     if (isLandscape){
    
             Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                AdvancedPlayerChart(graphList,  selectedRatingMethod)}
+                val methodObj = Methoden.entries.find { it.displayName == selectedRatingMethod }
+                AdvancedPlayerChart(filteredGraphList, selectedRatingMethod, methodObj?.yAxis ?: selectedRatingMethod)
+            }
    
         
     } else {
@@ -230,7 +253,7 @@ fun Events(
                                 name = selectedEvent,
                                 // Convert back from your relative Int storage to Long milliseconds for the picker
                                 startDate = currentEventObject?.startTimestamp,
-                                endDate = currentEventObject?.endTimestamp
+                                endDate = currentEventObject?.endTimestamp?.let { it - ((24 * 60 * 60 * 1000) - 1) }
                             )
 
 
@@ -264,7 +287,7 @@ fun Events(
                 ExposedDropdownMenuBox(
                     expanded = expandedEvent,
                     onExpandedChange = { expandedEvent = !expandedEvent },
-
+                    modifier = Modifier.fillMaxWidth()
                 ) {
                     OutlinedTextField(
                         value = selectedEvent,
@@ -272,7 +295,7 @@ fun Events(
                         readOnly = true,
                         label = { Text("Event") },
                         trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = expandedEvent) },
-                        modifier = Modifier.menuAnchor(MenuAnchorType.PrimaryNotEditable, true)
+                        modifier = Modifier.menuAnchor(MenuAnchorType.PrimaryNotEditable, true).fillMaxWidth()
                     )
                     ExposedDropdownMenu(
                         expanded = expandedEvent,
@@ -292,6 +315,7 @@ fun Events(
                 ExposedDropdownMenuBox(
                     expanded = expandedGameMode,
                     onExpandedChange = { expandedGameMode = !expandedGameMode },
+                    modifier = Modifier.fillMaxWidth()
 
                 ) {
                     OutlinedTextField(
@@ -300,7 +324,7 @@ fun Events(
                         readOnly = true,
                         label = { Text("GameMode") },
                         trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = expandedGameMode) },
-                        modifier = Modifier.menuAnchor(MenuAnchorType.PrimaryNotEditable, true)
+                        modifier = Modifier.menuAnchor(MenuAnchorType.PrimaryNotEditable, true).fillMaxWidth()
                     )
                     ExposedDropdownMenu(
                         expanded = expandedGameMode,
@@ -321,7 +345,7 @@ fun Events(
                 ExposedDropdownMenuBox(
                     expanded = expandedRating,
                     onExpandedChange = { expandedRating = !expandedRating },
-
+                    modifier = Modifier.fillMaxWidth()
                 ) {
                     OutlinedTextField(
                         value = selectedRatingMethod,
@@ -329,7 +353,7 @@ fun Events(
                         readOnly = true,
                         label = { Text("Bewertung") },
                         trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = expandedRating) },
-                        modifier = Modifier.menuAnchor(MenuAnchorType.PrimaryNotEditable, true)
+                        modifier = Modifier.menuAnchor(MenuAnchorType.PrimaryNotEditable, true).fillMaxWidth()
                     )
                     ExposedDropdownMenu(
                         expanded = expandedRating,
@@ -344,6 +368,16 @@ fun Events(
                             )
                         }
                     }
+                }
+                
+                val currentMethod = Methoden.entries.find { it.displayName == selectedRatingMethod }
+                if (currentMethod != null) {
+                    Text(
+                        text = currentMethod.explanation,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(start = 16.dp, top = 4.dp, bottom = 8.dp)
+                    )
                 }
 
 
@@ -377,33 +411,44 @@ fun Events(
                         contentPadding = PaddingValues(8.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        if ( selectedRatingMethod== Methoden.KLASSISCH.displayName){
-                            items(finalResult.sortedByDescending { it.pointsByErrorClassic }) { score ->
-                                RankingItem(score,selectedRatingMethod)
-                            }
+                        val sortedResult = when (selectedRatingMethod) {
+                            Methoden.KLASSISCH.displayName -> finalResult.sortedByDescending { it.pointsByErrorClassic }
+                            Methoden.EXXEN.displayName -> finalResult.sortedByDescending { it.pointsByErrorNoExxer }
+                            Methoden.BAGEL.displayName -> finalResult.sortedByDescending { it.bagelRate }
+                            Methoden.DURSCHNITTLICHER_FEHLER.displayName -> finalResult.sortedBy { it.averageError }
+                            Methoden.BAGEL_GESAMT.displayName -> finalResult.sortedByDescending { it.bagels }
+                            Methoden.STRAFSCHLUCK_MAGNET.displayName -> finalResult.sortedByDescending { it.strafschluecke }
+                            Methoden.EWIGER_SIEGER.displayName -> finalResult.sortedByDescending { it.wins }
+                            Methoden.DURCHSCHNITT_OHNE_STRAFE.displayName -> finalResult.sortedBy { it.averageErrorWithoutExer }
+                            else -> finalResult.sortedByDescending { it.pointsByErrorClassic }
                         }
-                        if ( selectedRatingMethod==Methoden.EXXEN.displayName){
-                            items(finalResult.sortedByDescending { it.pointsByErrorNoExxer }) { score ->
-                                RankingItem(score,selectedRatingMethod)
-                            }
+                        
+                        itemsIndexed(sortedResult) { index, score ->
+                            RankingItem(
+                                rank = index + 1,
+                                score = score,
+                                method = selectedRatingMethod,
+                                isSelected = selectedPlayers.contains(score.name),
+                                onClick = {
+                                    selectedPlayersList = if (selectedPlayersList.contains(score.name)) {
+                                        selectedPlayersList - score.name
+                                    } else {
+                                        selectedPlayersList + score.name
+                                    }
+                                }
+                            )
                         }
-                        if ( selectedRatingMethod==Methoden.BAGEL.displayName){
-                            items(finalResult.sortedByDescending { it.bagelRate }) { score ->
-                                RankingItem(score,selectedRatingMethod)
-                            }
-                        }
-                        if ( selectedRatingMethod==Methoden.DURSCHNITTLICHER_FEHLER.displayName){
-                            items(finalResult.sortedBy { it.averageError }) { score ->
-                                RankingItem(score,selectedRatingMethod)
-                            }
-                        }
-
-
                     }
                 } else {
                     // Graph Placeholder
-                    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                        AdvancedPlayerChart(graphList,  selectedRatingMethod)
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .clickable { isGraphFullscreen = true },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        val methodObj = Methoden.entries.find { it.displayName == selectedRatingMethod }
+                        AdvancedPlayerChart(filteredGraphList, selectedRatingMethod, methodObj?.yAxis ?: selectedRatingMethod)
                     }
                 }
             }
@@ -466,6 +511,46 @@ fun Events(
         }
     }
 }
+    if (isGraphFullscreen && !isLandscape) {
+        Dialog(
+            onDismissRequest = { isGraphFullscreen = false },
+            properties = DialogProperties(
+                usePlatformDefaultWidth = false,
+                dismissOnBackPress = true,
+                dismissOnClickOutside = true
+            )
+        ) {
+            Surface(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(16.dp),
+                color = MaterialTheme.colorScheme.background,
+                shape = MaterialTheme.shapes.large
+            ) {
+                Column(modifier = Modifier.fillMaxSize()) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.End
+                    ) {
+                        IconButton(onClick = { isGraphFullscreen = false }) {
+                            Icon(Icons.Default.Close, contentDescription = "Schließen")
+                        }
+                    }
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .weight(1f)
+                            .padding(bottom = 16.dp, start = 8.dp, end = 8.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        val methodObj = Methoden.entries.find { it.displayName == selectedRatingMethod }
+                        AdvancedPlayerChart(filteredGraphList, selectedRatingMethod, methodObj?.yAxis ?: selectedRatingMethod)
+                    }
+                }
+            }
+        }
+    }
+
     if (showQrDialog) {
         LaunchedEffect(Unit) {
             startScanner()
@@ -522,22 +607,43 @@ fun Events(
 }
 
 @Composable
-fun RankingItem(score: PlayerRank,method: String) {
+fun RankingItem(
+    rank: Int, 
+    score: PlayerRank,
+    method: String,
+    isSelected: Boolean = false,
+    onClick: () -> Unit = {}
+) {
+    val cardColors = if (isSelected) {
+        androidx.compose.material3.CardDefaults.elevatedCardColors(
+            containerColor = MaterialTheme.colorScheme.primaryContainer,
+            contentColor = MaterialTheme.colorScheme.onPrimaryContainer
+        )
+    } else {
+        androidx.compose.material3.CardDefaults.elevatedCardColors()
+    }
+
     ElevatedCard(
-        modifier = Modifier.fillMaxWidth()
+        modifier = Modifier.fillMaxWidth(),
+        onClick = onClick,
+        colors = cardColors
     ) {
         Row(
             modifier = Modifier.padding(16.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Text(text = score.name, fontWeight = FontWeight.Bold, fontSize = 18.sp)
+            Text(text = "$rank. ${score.name}", fontWeight = FontWeight.Bold, fontSize = 18.sp)
             Spacer(modifier = Modifier.width(8.dp))
             val infoText = when (method){
                    Methoden.KLASSISCH.displayName -> "Klassische Punkte ${score.pointsByErrorClassic}"
                 Methoden.EXXEN.displayName -> "Punkte ohne Fehler durch Bagel ${score.pointsByErrorNoExxer} "
                 Methoden.BAGEL.displayName ->" ${"%.1f".format(score.bagelRate)} pro Spiel | Gesamt: ${score.bagels}"
                   Methoden.DURSCHNITTLICHER_FEHLER.displayName ->  "Fehler ${"%.1f".format(score.averageError)}g"
+                  Methoden.BAGEL_GESAMT.displayName -> "Gesamte Bagels: ${score.bagels}"
+                  Methoden.STRAFSCHLUCK_MAGNET.displayName -> "Straf-Bagel getrunken: ${score.strafschluecke}"
+                  Methoden.EWIGER_SIEGER.displayName -> "Erster Platz: ${score.wins}x"
+                  Methoden.DURCHSCHNITT_OHNE_STRAFE.displayName -> "Fehler (ohne Strafe): ${"%.1f".format(score.averageErrorWithoutExer)}g"
                 else -> "Klassische Punkte ${score.pointsByErrorClassic}"
                 }
 

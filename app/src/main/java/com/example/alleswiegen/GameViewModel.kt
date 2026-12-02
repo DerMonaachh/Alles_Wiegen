@@ -504,27 +504,22 @@ class GameViewModel (private val repository: PlayerScoreRepository) : ViewModel(
     fun removePlayer(name: String) {
         _uiState.update { currentState ->
             currentState.copy(
-                players = currentState.players.filter { it.name != name }
+                players = currentState.players.filter { it.name != name },
+                currentWeights = currentState.currentWeights - name
             )
         }
     }
 
     fun canNavigateBack(): Boolean {
         val state = _uiState.value
+        val hasSnapshot = state.playersSnapshot != null
         return when (state.currentScreen) {
             Screen.SETUP -> false
             Screen.INITIAL_WEIGHING -> true
-            Screen.SET_TARGET -> true
-            Screen.PlAYER_WEIGHING -> state.currentWeights.isEmpty()
-            Screen.PICK_EXXER -> true
-            Screen.WEIGH_BEFORE_EXXEN -> true
-            Screen.WEIGH_AFTER_EXXEN -> true
-            Screen.SHOW_BEST_AND_WORST -> true
-            Screen.ITEM_HANDLING -> true
-            Screen.OPTIONS -> true
-            Screen.EVENT -> true
-            Screen.ALL_EVENTS -> true
-            Screen.RANKING -> true
+            Screen.SET_TARGET -> state.currentRound == 0 || hasSnapshot
+            Screen.PlAYER_WEIGHING -> state.currentWeights.isEmpty() && hasSnapshot
+            Screen.PICK_EXXER, Screen.SHOW_BEST_AND_WORST, Screen.ITEM_HANDLING, Screen.RANKING, Screen.WEIGH_BEFORE_EXXEN, Screen.WEIGH_AFTER_EXXEN -> hasSnapshot
+            Screen.OPTIONS, Screen.EVENT, Screen.ALL_EVENTS -> true
         }
     }
 
@@ -538,58 +533,73 @@ class GameViewModel (private val repository: PlayerScoreRepository) : ViewModel(
                     currentScreen = Screen.SETUP
                 )
                 Screen.SET_TARGET -> {
-                    // Von Set Target zurück zu Player Weight oder Initial
                     val snap = currentState.playersSnapshot ?: currentState.players
                     if (currentState.currentRound == 0) {
                         currentState.copy(
                             currentScreen = Screen.INITIAL_WEIGHING,
-                            players = snap
+                            players = snap,
+                            playersSnapshot = null
                         )
                     } else {
+                        // Wir bauen die Gewichte aus dem Snapshot wieder zusammen,
+                        // damit die Textfelder im Player_Weighing wieder befüllt sind.
+                        val restoredWeights = snap.associate { it.name to it.currentWeight.toString() }
+                        
                         currentState.copy(
                             currentScreen = Screen.PlAYER_WEIGHING,
-                            players = snap
+                            players = snap,
+                            currentWeights = restoredWeights,
+                            playersSnapshot = null
                         )
                     }
                 }
                 Screen.PlAYER_WEIGHING -> currentState.copy(
                     currentScreen = Screen.SET_TARGET,
-                    currentRound = maxOf(0, currentState.currentRound - 1)
+                    currentRound = maxOf(0, currentState.currentRound - 1),
+                    playersSnapshot = null
                 )
                 Screen.PICK_EXXER, Screen.SHOW_BEST_AND_WORST, Screen.ITEM_HANDLING -> {
-                    // Zurück zu Player Weight -> Snapshot laden!
                     val snap = currentState.playersSnapshot ?: currentState.players
                     currentState.copy(
                         currentScreen = Screen.PlAYER_WEIGHING,
-                        players = snap
+                        players = snap,
+                        playersSnapshot = null
                     )
                 }
                 Screen.RANKING -> {
-                    // Wenn wir von After Exxen kamen, gehen wir dorthin zurück
                     if (currentState.previousScreen == Screen.WEIGH_AFTER_EXXEN) {
                         val snap = currentState.playersSnapshot ?: currentState.players
                         currentState.copy(
                             currentScreen = Screen.WEIGH_AFTER_EXXEN,
                             gameEnds = false,
-                            players = snap
+                            players = snap,
+                            playersSnapshot = null
                         )
                     } else {
                         val snap = currentState.playersSnapshot ?: currentState.players
                         currentState.copy(
                             currentScreen = Screen.PlAYER_WEIGHING,
                             gameEnds = false,
-                            players = snap
+                            players = snap,
+                            playersSnapshot = null
                         )
                     }
                 }
-                Screen.WEIGH_BEFORE_EXXEN -> currentState.copy(
-                    currentScreen = Screen.PICK_EXXER,
-                    exxer = ""
-                )
-                Screen.WEIGH_AFTER_EXXEN -> {
-                    // Zurück zu Before Exxen
+                Screen.WEIGH_BEFORE_EXXEN -> {
+                    val snap = currentState.playersSnapshot ?: currentState.players
                     currentState.copy(
-                        currentScreen = Screen.WEIGH_BEFORE_EXXEN
+                        currentScreen = Screen.PICK_EXXER,
+                        exxer = "",
+                        players = snap,
+                        playersSnapshot = null
+                    )
+                }
+                Screen.WEIGH_AFTER_EXXEN -> {
+                    val snap = currentState.playersSnapshot ?: currentState.players
+                    currentState.copy(
+                        currentScreen = Screen.WEIGH_BEFORE_EXXEN,
+                        players = snap,
+                        playersSnapshot = null
                     )
                 }
                 Screen.OPTIONS, Screen.EVENT, Screen.ALL_EVENTS -> currentState.copy(
@@ -1007,13 +1017,13 @@ class GameViewModel (private val repository: PlayerScoreRepository) : ViewModel(
     }
     fun GoToNextTarget(){
         _uiState.update { currentState ->
-        currentState.copy(
-
-            currentScreen = Screen.SET_TARGET,
-            previousScreen = currentState.currentScreen,
-
-
-        )}
+            val snap = currentState.players.toList()
+            currentState.copy(
+                currentScreen = Screen.SET_TARGET,
+                previousScreen = currentState.currentScreen,
+                playersSnapshot = snap
+            )
+        }
     }
     fun updatePlayerScore(score: PlayerScoreEntry) {
         viewModelScope.launch {
@@ -1307,6 +1317,7 @@ class GameViewModel (private val repository: PlayerScoreRepository) : ViewModel(
     fun updatePersonalTargetBeforeExxen(weight: Int?) {
         if (weight != null) {
             _uiState.update { currentState ->
+                val snap = currentState.players.toList()
                 // Wir erstellen eine neue Liste, in der nur der 'exxer' aktualisiert wird
                 val updatedPlayers = currentState.players.map { player ->
                     if (player.name == currentState.exxer) {
@@ -1316,9 +1327,7 @@ class GameViewModel (private val repository: PlayerScoreRepository) : ViewModel(
                         weight
                         player.copy(
                             currentWeight = weight,
-
                             personalTarget = newTarget
-
                         )
                     } else {
                         // Alle anderen Spieler bleiben unverändert
@@ -1329,6 +1338,7 @@ class GameViewModel (private val repository: PlayerScoreRepository) : ViewModel(
                     players = updatedPlayers,
                     currentScreen = Screen.WEIGH_AFTER_EXXEN, // Nächster Schritt im Prozess
                     previousScreen = currentState.currentScreen,
+                    playersSnapshot = snap
                 )
             }
             clearWeights()

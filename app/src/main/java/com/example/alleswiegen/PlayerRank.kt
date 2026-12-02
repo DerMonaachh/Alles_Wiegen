@@ -10,6 +10,9 @@ class PlayerRank(
     val bagels:Int,
     val pointsByErrorClassic: Int,
     val pointsByErrorNoExxer: Int,
+    val strafschluecke: Int,
+    val wins: Int,
+    val averageErrorWithoutExer: Double,
 
 )
 {

@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Scale
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -31,6 +32,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.alleswiegen.Player
 import kotlin.math.abs
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import androidx.compose.foundation.combinedClickable
 
 /*
 @Composable
@@ -153,6 +157,7 @@ fun PlayerResultCard(player: Player,
         }
     }
 }*/
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 fun PlayerResultCard(
     player: Player,
@@ -165,8 +170,11 @@ fun PlayerResultCard(
     modifier: Modifier = Modifier,
     landscape: Boolean=false,
     hidePlacement: Boolean = false,
-    showScaleButton: Boolean = true
+    showScaleButton: Boolean = true,
+    onRemovePlayer: (() -> Unit)? = null
 ) {
+    var showMenu by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
+
     val releventError=if (enteredValue==""){
         player.lastError
     }else{
@@ -177,18 +185,26 @@ fun PlayerResultCard(
     }else{
         (abs(player.upcomingError(enteredValue.toIntOrNull() ?: 0))*player.nextErrorMultiplier).toInt()+player.totalError
     }
-    Card(
-        modifier = modifier.fillMaxWidth(),
-        if (landscape) RoundedCornerShape(2.dp) else RoundedCornerShape(20.dp),
-
-        colors = CardDefaults.cardColors(
-            containerColor = if (isError) MaterialTheme.colorScheme.errorContainer
-            else MaterialTheme.colorScheme.background
-        ),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.onPrimaryContainer),
-        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
-    ) {
-
+    androidx.compose.foundation.layout.Box {
+        Card(
+            modifier = modifier
+                .fillMaxWidth()
+                .combinedClickable(
+                    onClick = {},
+                    onLongClick = {
+                        if (onRemovePlayer != null) {
+                            showMenu = true
+                        }
+                    }
+                ),
+            shape = if (landscape) RoundedCornerShape(2.dp) else RoundedCornerShape(20.dp),
+            colors = CardDefaults.cardColors(
+                containerColor = if (isError) MaterialTheme.colorScheme.errorContainer
+                else MaterialTheme.colorScheme.background
+            ),
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.onPrimaryContainer),
+            elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
+        ) {
             Row(
                 modifier = Modifier
                     .padding(2.dp)
@@ -198,9 +214,26 @@ fun PlayerResultCard(
             ) {
                 Spacer(modifier= Modifier.width(10.dp))
                 InnerResultCadd(releventError, releventAbsolutError, player, liveWeight, onCaptured, round, landscape, hidePlacement, inputField, showScaleButton)
-
             }
-
-
+        }
+        
+        androidx.compose.material3.DropdownMenu(
+            expanded = showMenu,
+            onDismissRequest = { showMenu = false }
+        ) {
+            androidx.compose.material3.DropdownMenuItem(
+                text = { Text("Spieler entfernen") },
+                onClick = {
+                    showMenu = false
+                    onRemovePlayer?.invoke()
+                },
+                leadingIcon = {
+                    Icon(
+                        Icons.Default.Person,
+                        contentDescription = "Entfernen"
+                    )
+                }
+            )
+        }
     }
 }

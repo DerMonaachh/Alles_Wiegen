@@ -293,7 +293,7 @@
   <!-- Bagel Overlay -->
   <div id="bagelOverlay" style="display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: black; z-index: 9999; justify-content: center; align-items: center;">
     <video id="bagelVideo" playsinline preload="auto" style="width: 100%; height: 100%; object-fit: contain; opacity: 0; transition: opacity 0.2s;"></video>
-    <audio id="bagelAudio" preload="auto"></audio>
+    <video id="bagelAudio" playsinline preload="auto" style="width: 1px; height: 1px; position: absolute; opacity: 0;"></video>
     <div id="bagelText" style="position: absolute; font-size: 15vw; color: white; font-weight: 900; letter-spacing: 5px; text-shadow: 0px 0px 20px rgba(0,0,0,0.8); display: none;">BAGEL!</div>
   </div>
 
@@ -638,32 +638,29 @@
           // (möglicherweise neue, zufällige) Video/Audio geladen wird und kein falscher Cache greift.
           const ts = new Date().getTime();
           video.src = "/bagel-video?t=" + ts;
-          audio.src = "/bagel-audio?t=" + ts;
-
-          video.load();
-          audio.load();
-
-          video.currentTime = 0;
-          audio.currentTime = 0;
+          audio.src = "/bagel-audio"; // Audio ändert sich nicht, kann gecached werden
 
           text.style.display = "block";
           video.style.opacity = "0";
 
-          audio.play().catch(e => {
-            console.error("Audio Play Fehler", e);
-            setTimeout(() => {
-                if (isBagelPlaying && text.style.display !== "none") {
-                    text.style.display = "none";
-                    video.style.opacity = "1";
+          const playPromise = audio.play();
+          if (playPromise !== undefined) {
+            playPromise.catch(e => {
+              console.error("Audio Play Fehler", e);
+              setTimeout(() => {
+                  if (isBagelPlaying && text.style.display !== "none") {
+                      text.style.display = "none";
+                      video.style.opacity = "1";
 
-                    if (video.readyState >= 2) {
-                        video.play().catch(e2 => console.error("Video Play Fehler", e2));
-                    } else {
-                        video.oncanplay = () => video.play().catch(e2 => console.error("Video Play Fehler", e2));
-                    }
-                }
-            }, 1500);
-          });
+                      if (video.readyState >= 2) {
+                          video.play().catch(e2 => console.error("Video Play Fehler", e2));
+                      } else {
+                          video.oncanplay = () => video.play().catch(e2 => console.error("Video Play Fehler", e2));
+                      }
+                  }
+              }, 1500);
+            });
+          }
 
           audio.onended = () => {
             if (text.style.display !== "none") {
